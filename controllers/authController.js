@@ -6,15 +6,24 @@ const register = async (req, res) => {
   try {
     const { email, password, name, phone } = req.body;
 
+    console.log('Registration attempt:', { email, name, phone });
+
+    if (!process.env.JWT_SECRET) {
+      console.error('JWT_SECRET is not set in environment variables');
+      return res.status(500).json({ message: 'Server configuration error: JWT_SECRET not set' });
+    }
+
     // Check if user exists
     const existingUser = await User.findOne({ email });
     if (existingUser) {
+      console.log('User already exists:', email);
       return res.status(400).json({ message: 'User already exists' });
     }
 
     // Create user
     const user = new User({ email, password, name, phone });
     await user.save();
+    console.log('User created successfully:', user._id);
 
     // Generate token
     const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, {
@@ -32,6 +41,7 @@ const register = async (req, res) => {
       }
     });
   } catch (error) {
+    console.error('Registration error:', error);
     res.status(500).json({ message: error.message });
   }
 };
