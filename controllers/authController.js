@@ -1,6 +1,80 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 
+// Store OTPs in memory (in production, use Redis)
+const otpStore = new Map();
+
+// Generate OTP
+const generateOTP = () => {
+  return Math.floor(100000 + Math.random() * 900000).toString();
+};
+
+// Send OTP
+const sendOTP = async (req, res) => {
+  try {
+    const { phone } = req.body;
+    
+    if (!phone) {
+      return res.status(400).json({ message: 'Phone number is required' });
+    }
+
+    const otp = generateOTP();
+    const expiry = Date.now() + 5 * 60 * 1000; // 5 minutes
+    
+    otpStore.set(phone, { otp, expiry });
+    
+    console.log(`OTP sent to ${phone}: ${otp}`);
+    
+    // In production, integrate with SMS service like Twilio
+    // For now, return OTP in response for testing
+    res.json({ 
+      message: 'OTP sent successfully',
+      otp: otp, // Remove this in production
+      phone: phone
+    });
+  } catch (error) {
+    console.error('Send OTP error:', error);
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// Verify OTP
+const verifyOTP = async (req, res) => {
+  try {
+    const { phone, otp } = req.body;
+    
+    if (!phone || !otp) {
+      return res.status(400).json({ message: 'Phone and OTP are required' });
+    }
+
+    const storedData = otpStore.get(phone);
+    
+    if (!storedData) {
+      return res.status(400).json({ message: 'OTP not found or expired' });
+    }
+
+    if (Date.now() > storedData.expiry) {
+      otpStore.delete(phone);
+      return res.status(400).json({ message: 'OTP expired' });
+    }
+
+    if (storedData.otp !== otp) {
+      return res.status(400).json({ message: 'Invalid OTP' });
+    }
+
+    // OTP is valid, remove it
+    otpStore.delete(phone);
+    
+    res.json({ 
+      message: 'OTP verified successfully',
+      verified: true
+    });
+  } catch (error) {
+    console.error('Verify OTP error:', error);
+    res.status(500).json({ message: error.message });
+  }
+};
+
 // Register user
 const register = async (req, res) => {
   try {
@@ -83,4 +157,4 @@ const login = async (req, res) => {
   }
 };
 
-module.exports = { register, login };
+module.exports = { register, login, sendOTP, verifyOTP };
